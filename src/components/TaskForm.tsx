@@ -9,7 +9,7 @@ import { InteractiveCalendar } from './InteractiveCalendar'
 interface TaskFormProps {
   initialValues?: TaskInput
   submitLabel: string
-  onSubmit: (values: TaskInput) => void
+  onSubmit: (values: TaskInput) => void | Promise<void>
   onCancel?: () => void
   compactCalendar?: boolean
 }
@@ -33,21 +33,28 @@ export function TaskForm({
     initialValues?.urgency ?? 'medium',
   )
   const [titleError, setTitleError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
+    if (submitting) return
     if (!title.trim()) {
       setTitleError('El título es obligatorio.')
       return
     }
     setTitleError('')
-    onSubmit({
-      title: title.trim(),
-      description: description.trim(),
-      createdBy,
-      date,
-      urgency,
-    })
+    setSubmitting(true)
+    try {
+      await onSubmit({
+        title: title.trim(),
+        description: description.trim(),
+        createdBy,
+        date,
+        urgency,
+      })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -158,16 +165,18 @@ export function TaskForm({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+            disabled={submitting}
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
           >
             Cancelar
           </button>
         )}
         <button
           type="submit"
-          className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-slate-800"
+          disabled={submitting}
+          className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-slate-800 disabled:opacity-60"
         >
-          {submitLabel}
+          {submitting ? 'Guardando...' : submitLabel}
         </button>
       </div>
     </form>

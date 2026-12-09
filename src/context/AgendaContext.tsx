@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type {
   Announcement,
@@ -9,50 +9,110 @@ import type {
 import { AgendaContext } from './useAgenda'
 import type { AgendaContextValue } from './useAgenda'
 
-const TASKS_STORAGE_KEY = 'agenda_web_tasks_v1'
-const ANNOUNCEMENTS_STORAGE_KEY = 'agenda_web_announcements_v1'
+async function apiRequest<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers ?? {}),
+    },
+  })
 
-function generateId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
-  }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-}
+  const payload = (await response.json().catch(() => ({}))) as {
+    error?: string
+  } & T
 
-function loadFromStorage<T>(key: string, fallback: T[]): T[] {
-  try {
-    const raw = window.localStorage.getItem(key)
-    if (!raw) return fallback
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? (parsed as T[]) : fallback
-  } catch {
-    return fallback
+  if (!response.ok) {
+    throw new Error(payload.error ?? 'Error al conectar con el servidor.')
   }
-}
 
-function saveToStorage<T>(key: string, items: T[]): void {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(items))
-  } catch {
-    // Ignore storage quota or private-mode write errors
-  }
+  return payload
 }
 
 export function AgendaProvider({ children }: { children: ReactNode }) {
-  const [tasks, setTasks] = useState<Task[]>(() =>
-    loadFromStorage<Task>(TASKS_STORAGE_KEY, []),
-  )
-  const [announcements, setAnnouncements] = useState<Announcement[]>(() =>
-    loadFromStorage<Announcement>(ANNOUNCEMENTS_STORAGE_KEY, []),
-  )
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [announcements, setAnnouncements] = useState<Announcement[]>([])
+  const [loading, setLoading] = useState(true)
+  const [syncing, setSyncing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const fetchAll = useCallback(async (showSyncing = true) => {
+    if (showSyncing) {
+      setSyncing(true)
+    }
+    try {
+      const [tasksRes, announcementsRes] = await Promise.all([
+        apiRequest<{ tasks: Task[] }>('/api/tasks'),
+        apiRequest<{ announcements: Announcement[] }>('/api/announcements'),
+      ])
+      setTasks(tasksRes.tasks)
+      setAnnouncements(announcementsRes.announcements)
+      setError(null)
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'No se pudieron sincronizar los datos.'
+      setError(message)
+    } finally {
+      setLoading(false)
+      setSyncing(false)
+    }
+  }, [])
 
   useEffect(() => {
-    saveToStorage(TASKS_STORAGE_KEY, tasks)
-  }, [tasks])
+    let active = true
+    const loadInitial = async () => {
+      try {
+        const [tasksRes, announcementsRes] = await Promise.all([
+          apiRequest<{ tasks: Task[] }>('/api/tasks'),
+          apiRequest<{ announcements: Announcement[] }>('/api/announcements'),
+        ])
+        if (!active) return
+        setTasks(tasksRes.tasks)
+        setAnnouncements(announcementsRes.announcements)
+        setError(null)
+      } catch (err) {
+        if (!active) return
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'No se pudieron sincronizar los datos.'
+        setError(message)
+      } finally {
+        if (active) {
+          setLoading(false)
+        }
+      }
+    }
+    void loadInitial()
 
-  useEffect(() => {
-    saveToStorage(ANNOUNCEMENTS_STORAGE_KEY, announcements)
-  }, [announcements])
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchAll(true)
+      }
+    }
+
+    const handleFocus = () => {
+      void fetchAll(true)
+    }
+
+    document.addEventListener('visibilitychange', handleVisibility)
+    window.addEventListener('focus', handleFocus)
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void fetchAll(true)
+      }
+    }, 20_000)
+
+    return () => {
+      active = false
+      document.removeEventListener('visibilitychange', handleVisibility)
+      window.removeEventListener('focus', handleFocus)
+      window.clearInterval(intervalId)
+    }
+  }, [fetchAll])
 
   const activeTasks = useMemo(
     () => tasks.filter((task) => !task.completed),
@@ -72,114 +132,151 @@ export function AgendaProvider({ children }: { children: ReactNode }) {
   )
 
   const sortedAnnouncements = useMemo(
-    () =>
-      [...announcements].sort((a, b) => b.date.localeCompare(a.date)),
+    () => [...announcements].sort((a, b) => b.date.localeCompare(a.date)),
     [announcements],
   )
 
-  const addTask = (input: TaskInput) => {
-    const newTask: Task = {
-      id: generateId(),
-      title: input.title.trim(),
-      description: input.description.trim(),
-      createdBy: input.createdBy,
-      date: input.date,
-      urgency: input.urgency,
-      completed: false,
-      createdAt: new Date().toISOString(),
-    }
-    setTasks((prev) => [newTask, ...prev])
-  }
+  const runMutation = useCallback(
+    async (action: () => Promise<void>): Promise<boolean> => {
+      setSyncing(true)
+      setError(null)
+      try {
+        await action()
+        return true
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'No se pudo guardar el cambio.'
+        setError(message)
+        return false
+      } finally {
+        setSyncing(false)
+      }
+    },
+    [],
+  )
 
-  const updateTask = (id: string, input: TaskInput) => {
-    setTasks((prev) =>
-      prev.map((task) =>
-        task.id === id
-          ? {
-              ...task,
-              title: input.title.trim(),
-              description: input.description.trim(),
-              createdBy: input.createdBy,
-              date: input.date,
-              urgency: input.urgency,
-            }
-          : task,
-      ),
-    )
-  }
+  const addTask = useCallback(
+    (input: TaskInput) =>
+      runMutation(async () => {
+        const { task } = await apiRequest<{ task: Task }>('/api/tasks', {
+          method: 'POST',
+          body: JSON.stringify(input),
+        })
+        setTasks((prev) => [task, ...prev])
+      }),
+    [runMutation],
+  )
 
-  const completeTask = (id: string) => {
-    setTasks((prev) =>
-      prev.map((task) =>
-        task.id === id
-          ? {
-              ...task,
-              completed: true,
-              completedAt: new Date().toISOString(),
-            }
-          : task,
-      ),
-    )
-  }
+  const updateTask = useCallback(
+    (id: string, input: TaskInput) =>
+      runMutation(async () => {
+        const { task } = await apiRequest<{ task: Task }>('/api/tasks', {
+          method: 'PATCH',
+          body: JSON.stringify({ id, ...input }),
+        })
+        setTasks((prev) => prev.map((item) => (item.id === id ? task : item)))
+      }),
+    [runMutation],
+  )
 
-  const restoreTask = (id: string) => {
-    setTasks((prev) =>
-      prev.map((task) =>
-        task.id === id
-          ? {
-              ...task,
-              completed: false,
-              completedAt: undefined,
-            }
-          : task,
-      ),
-    )
-  }
+  const toggleTaskCompleted = useCallback(
+    (id: string, completed: boolean) =>
+      runMutation(async () => {
+        const { task } = await apiRequest<{ task: Task }>('/api/tasks', {
+          method: 'PATCH',
+          body: JSON.stringify({ id, completed }),
+        })
+        setTasks((prev) => prev.map((item) => (item.id === id ? task : item)))
+      }),
+    [runMutation],
+  )
 
-  const deleteTask = (id: string) => {
-    setTasks((prev) => prev.filter((task) => task.id !== id))
-  }
+  const completeTask = useCallback(
+    (id: string) => toggleTaskCompleted(id, true),
+    [toggleTaskCompleted],
+  )
 
-  const clearCompletedTasks = () => {
-    setTasks((prev) => prev.filter((task) => !task.completed))
-  }
+  const restoreTask = useCallback(
+    (id: string) => toggleTaskCompleted(id, false),
+    [toggleTaskCompleted],
+  )
 
-  const addAnnouncement = (input: AnnouncementInput) => {
-    const newAnnouncement: Announcement = {
-      id: generateId(),
-      title: input.title.trim(),
-      description: input.description.trim(),
-      createdBy: input.createdBy,
-      date: input.date,
-      createdAt: new Date().toISOString(),
-    }
-    setAnnouncements((prev) => [newAnnouncement, ...prev])
-  }
+  const deleteTask = useCallback(
+    (id: string) =>
+      runMutation(async () => {
+        await apiRequest<{ ok: boolean }>(
+          `/api/tasks?id=${encodeURIComponent(id)}`,
+          { method: 'DELETE' },
+        )
+        setTasks((prev) => prev.filter((item) => item.id !== id))
+      }),
+    [runMutation],
+  )
 
-  const updateAnnouncement = (id: string, input: AnnouncementInput) => {
-    setAnnouncements((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              title: input.title.trim(),
-              description: input.description.trim(),
-              createdBy: input.createdBy,
-              date: input.date,
-            }
-          : item,
-      ),
-    )
-  }
+  const clearCompletedTasks = useCallback(
+    () =>
+      runMutation(async () => {
+        await apiRequest<{ ok: boolean }>('/api/tasks?scope=completed', {
+          method: 'DELETE',
+        })
+        setTasks((prev) => prev.filter((item) => !item.completed))
+      }),
+    [runMutation],
+  )
 
-  const deleteAnnouncement = (id: string) => {
-    setAnnouncements((prev) => prev.filter((item) => item.id !== id))
-  }
+  const addAnnouncement = useCallback(
+    (input: AnnouncementInput) =>
+      runMutation(async () => {
+        const { announcement } = await apiRequest<{
+          announcement: Announcement
+        }>('/api/announcements', {
+          method: 'POST',
+          body: JSON.stringify(input),
+        })
+        setAnnouncements((prev) => [announcement, ...prev])
+      }),
+    [runMutation],
+  )
+
+  const updateAnnouncement = useCallback(
+    (id: string, input: AnnouncementInput) =>
+      runMutation(async () => {
+        const { announcement } = await apiRequest<{
+          announcement: Announcement
+        }>('/api/announcements', {
+          method: 'PATCH',
+          body: JSON.stringify({ id, ...input }),
+        })
+        setAnnouncements((prev) =>
+          prev.map((item) => (item.id === id ? announcement : item)),
+        )
+      }),
+    [runMutation],
+  )
+
+  const deleteAnnouncement = useCallback(
+    (id: string) =>
+      runMutation(async () => {
+        await apiRequest<{ ok: boolean }>(
+          `/api/announcements?id=${encodeURIComponent(id)}`,
+          { method: 'DELETE' },
+        )
+        setAnnouncements((prev) => prev.filter((item) => item.id !== id))
+      }),
+    [runMutation],
+  )
 
   const value: AgendaContextValue = {
     activeTasks,
     completedTasks,
     announcements: sortedAnnouncements,
+    loading,
+    syncing,
+    error,
+    clearError: () => setError(null),
+    refresh: () => fetchAll(true),
     addTask,
     updateTask,
     completeTask,

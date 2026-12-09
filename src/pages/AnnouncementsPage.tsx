@@ -10,6 +10,7 @@ import type { Announcement, AnnouncementInput } from '../types/agenda'
 export function AnnouncementsPage() {
   const {
     announcements,
+    loading,
     addAnnouncement,
     updateAnnouncement,
     deleteAnnouncement,
@@ -19,21 +20,27 @@ export function AnnouncementsPage() {
   const [editingItem, setEditingItem] = useState<Announcement | null>(null)
   const [deletingItem, setDeletingItem] = useState<Announcement | null>(null)
 
-  const handleCreate = (values: AnnouncementInput) => {
-    addAnnouncement(values)
-    setIsCreating(false)
+  const handleCreate = async (values: AnnouncementInput) => {
+    const ok = await addAnnouncement(values)
+    if (ok) {
+      setIsCreating(false)
+    }
   }
 
-  const handleUpdate = (values: AnnouncementInput) => {
+  const handleUpdate = async (values: AnnouncementInput) => {
     if (!editingItem) return
-    updateAnnouncement(editingItem.id, values)
-    setEditingItem(null)
+    const ok = await updateAnnouncement(editingItem.id, values)
+    if (ok) {
+      setEditingItem(null)
+    }
   }
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deletingItem) return
-    deleteAnnouncement(deletingItem.id)
-    setDeletingItem(null)
+    const ok = await deleteAnnouncement(deletingItem.id)
+    if (ok) {
+      setDeletingItem(null)
+    }
   }
 
   return (
@@ -60,7 +67,16 @@ export function AnnouncementsPage() {
       </div>
 
       {/* Announcements list */}
-      {announcements.length === 0 ? (
+      {loading ? (
+        <div className="space-y-3">
+          {[1, 2].map((item) => (
+            <div
+              key={item}
+              className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-white p-5"
+            />
+          ))}
+        </div>
+      ) : announcements.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
           <Megaphone className="mx-auto h-10 w-10 text-slate-300" />
           <h2 className="mt-3 text-base font-semibold text-slate-900">

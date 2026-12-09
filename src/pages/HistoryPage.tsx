@@ -8,20 +8,29 @@ import type { Task } from '../types/agenda'
 import { formatDateTime, formatDisplayDate } from '../utils/date'
 
 export function HistoryPage() {
-  const { completedTasks, restoreTask, deleteTask, clearCompletedTasks } =
-    useAgenda()
+  const {
+    completedTasks,
+    loading,
+    restoreTask,
+    deleteTask,
+    clearCompletedTasks,
+  } = useAgenda()
   const [deletingTask, setDeletingTask] = useState<Task | null>(null)
   const [confirmClearAll, setConfirmClearAll] = useState(false)
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deletingTask) return
-    deleteTask(deletingTask.id)
-    setDeletingTask(null)
+    const ok = await deleteTask(deletingTask.id)
+    if (ok) {
+      setDeletingTask(null)
+    }
   }
 
-  const handleClearAll = () => {
-    clearCompletedTasks()
-    setConfirmClearAll(false)
+  const handleClearAll = async () => {
+    const ok = await clearCompletedTasks()
+    if (ok) {
+      setConfirmClearAll(false)
+    }
   }
 
   return (
@@ -48,7 +57,16 @@ export function HistoryPage() {
         )}
       </div>
 
-      {completedTasks.length === 0 ? (
+      {loading ? (
+        <div className="space-y-3">
+          {[1, 2].map((item) => (
+            <div
+              key={item}
+              className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-white p-5"
+            />
+          ))}
+        </div>
+      ) : completedTasks.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
           <History className="mx-auto h-10 w-10 text-slate-300" />
           <h2 className="mt-3 text-base font-semibold text-slate-900">
@@ -114,7 +132,9 @@ export function HistoryPage() {
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => restoreTask(task.id)}
+                      onClick={() => {
+                        void restoreTask(task.id)
+                      }}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
                       title="Devolver a tareas pendientes"
                     >

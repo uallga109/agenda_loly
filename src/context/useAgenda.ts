@@ -10,15 +10,20 @@ export interface AgendaContextValue {
   activeTasks: Task[]
   completedTasks: Task[]
   announcements: Announcement[]
-  addTask: (input: TaskInput) => void
-  updateTask: (id: string, input: TaskInput) => void
-  completeTask: (id: string) => void
-  restoreTask: (id: string) => void
-  deleteTask: (id: string) => void
-  clearCompletedTasks: () => void
-  addAnnouncement: (input: AnnouncementInput) => void
-  updateAnnouncement: (id: string, input: AnnouncementInput) => void
-  deleteAnnouncement: (id: string) => void
+  loading: boolean
+  syncing: boolean
+  error: string | null
+  clearError: () => void
+  refresh: () => Promise<void>
+  addTask: (input: TaskInput) => Promise<boolean>
+  updateTask: (id: string, input: TaskInput) => Promise<boolean>
+  completeTask: (id: string) => Promise<boolean>
+  restoreTask: (id: string) => Promise<boolean>
+  deleteTask: (id: string) => Promise<boolean>
+  clearCompletedTasks: () => Promise<boolean>
+  addAnnouncement: (input: AnnouncementInput) => Promise<boolean>
+  updateAnnouncement: (id: string, input: AnnouncementInput) => Promise<boolean>
+  deleteAnnouncement: (id: string) => Promise<boolean>
 }
 
 export const AgendaContext = createContext<AgendaContextValue | null>(null)

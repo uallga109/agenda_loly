@@ -8,9 +8,11 @@ export function CreateTaskPage() {
   const { addTask } = useAgenda()
   const navigate = useNavigate()
 
-  const handleCreate = (values: TaskInput) => {
-    addTask(values)
-    navigate('/')
+  const handleCreate = async (values: TaskInput) => {
+    const ok = await addTask(values)
+    if (ok) {
+      navigate('/')
+    }
   }
 
   return (

@@ -23,6 +23,7 @@ export function HomePage() {
   const {
     activeTasks,
     announcements,
+    loading,
     completeTask,
     updateTask,
     deleteTask,
@@ -59,16 +60,20 @@ export function HomePage() {
     })
   }, [activeTasks, authorFilter, urgencyFilter, sortMode])
 
-  const handleEditSubmit = (values: TaskInput) => {
+  const handleEditSubmit = async (values: TaskInput) => {
     if (!editingTask) return
-    updateTask(editingTask.id, values)
-    setEditingTask(null)
+    const ok = await updateTask(editingTask.id, values)
+    if (ok) {
+      setEditingTask(null)
+    }
   }
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deletingTask) return
-    deleteTask(deletingTask.id)
-    setDeletingTask(null)
+    const ok = await deleteTask(deletingTask.id)
+    if (ok) {
+      setDeletingTask(null)
+    }
   }
 
   return (
@@ -199,7 +204,16 @@ export function HomePage() {
         </div>
 
         {/* Task list or empty state */}
-        {activeTasks.length === 0 ? (
+        {loading ? (
+          <div className="space-y-3">
+            {[1, 2, 3].map((item) => (
+              <div
+                key={item}
+                className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-white p-5"
+              />
+            ))}
+          </div>
+        ) : activeTasks.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
             <CheckSquare className="mx-auto h-10 w-10 text-slate-300" />
             <h3 className="mt-3 text-base font-semibold text-slate-900">
@@ -238,7 +252,9 @@ export function HomePage() {
               <TaskCard
                 key={task.id}
                 task={task}
-                onComplete={(t) => completeTask(t.id)}
+                onComplete={(t) => {
+                  void completeTask(t.id)
+                }}
                 onEdit={setEditingTask}
                 onDelete={setDeletingTask}
               />
