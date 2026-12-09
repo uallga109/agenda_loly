@@ -15,19 +15,23 @@ function localApiDevPlugin(): Plugin {
         process.env.POSTGRES_URL = env.POSTGRES_URL
       }
 
+      const apiModuleMap: Record<string, string> = {
+        '/api/tasks': './api/tasks.ts',
+        '/api/announcements': './api/announcements.ts',
+        '/api/properties': './api/properties.ts',
+        '/api/property-items': './api/property-items.ts',
+      }
+
       server.middlewares.use(async (req, res, next) => {
         const reqUrl = req.url ?? ''
         const pathname = reqUrl.split('?')[0]
-        if (pathname !== '/api/tasks' && pathname !== '/api/announcements') {
+        const modulePath = apiModuleMap[pathname]
+        if (!modulePath) {
           next()
           return
         }
 
         try {
-          const modulePath =
-            pathname === '/api/tasks'
-              ? './api/tasks.ts'
-              : './api/announcements.ts'
           const mod = (await server.ssrLoadModule(modulePath)) as Record<
             string,
             ((request: Request) => Promise<Response>) | undefined

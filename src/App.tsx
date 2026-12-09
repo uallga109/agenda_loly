@@ -5,6 +5,7 @@ import { AnnouncementsPage } from './pages/AnnouncementsPage'
 import { CreateTaskPage } from './pages/CreateTaskPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { HomePage } from './pages/HomePage'
+import { PropertiesPage } from './pages/PropertiesPage'
 
 export function App() {
   return (
@@ -15,6 +16,7 @@ export function App() {
             <Route path="/" element={<HomePage />} />
             <Route path="/crear-tarea" element={<CreateTaskPage />} />
             <Route path="/anuncios" element={<AnnouncementsPage />} />
+            <Route path="/propiedades" element={<PropertiesPage />} />
             <Route path="/historial" element={<HistoryPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

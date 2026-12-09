@@ -3,6 +3,9 @@ import type { ReactNode } from 'react'
 import type {
   Announcement,
   AnnouncementInput,
+  Property,
+  PropertyItem,
+  PropertyItemInput,
   Task,
   TaskInput,
 } from '../types/agenda'
@@ -32,6 +35,7 @@ async function apiRequest<T>(url: string, init?: RequestInit): Promise<T> {
 export function AgendaProvider({ children }: { children: ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>([])
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
+  const [properties, setProperties] = useState<Property[]>([])
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -41,12 +45,14 @@ export function AgendaProvider({ children }: { children: ReactNode }) {
       setSyncing(true)
     }
     try {
-      const [tasksRes, announcementsRes] = await Promise.all([
+      const [tasksRes, announcementsRes, propertiesRes] = await Promise.all([
         apiRequest<{ tasks: Task[] }>('/api/tasks'),
         apiRequest<{ announcements: Announcement[] }>('/api/announcements'),
+        apiRequest<{ properties: Property[] }>('/api/properties'),
       ])
       setTasks(tasksRes.tasks)
       setAnnouncements(announcementsRes.announcements)
+      setProperties(propertiesRes.properties)
       setError(null)
     } catch (err) {
       const message =
@@ -64,13 +70,15 @@ export function AgendaProvider({ children }: { children: ReactNode }) {
     let active = true
     const loadInitial = async () => {
       try {
-        const [tasksRes, announcementsRes] = await Promise.all([
+        const [tasksRes, announcementsRes, propertiesRes] = await Promise.all([
           apiRequest<{ tasks: Task[] }>('/api/tasks'),
           apiRequest<{ announcements: Announcement[] }>('/api/announcements'),
+          apiRequest<{ properties: Property[] }>('/api/properties'),
         ])
         if (!active) return
         setTasks(tasksRes.tasks)
         setAnnouncements(announcementsRes.announcements)
+        setProperties(propertiesRes.properties)
         setError(null)
       } catch (err) {
         if (!active) return
@@ -268,10 +276,124 @@ export function AgendaProvider({ children }: { children: ReactNode }) {
     [runMutation],
   )
 
+  const addProperty = useCallback(
+    (name: string) =>
+      runMutation(async () => {
+        const { property } = await apiRequest<{ property: Property }>(
+          '/api/properties',
+          {
+            method: 'POST',
+            body: JSON.stringify({ name }),
+          },
+        )
+        setProperties((prev) => [property, ...prev])
+      }),
+    [runMutation],
+  )
+
+  const updateProperty = useCallback(
+    (id: string, name: string) =>
+      runMutation(async () => {
+        const { property } = await apiRequest<{
+          property: Omit<Property, 'items'>
+        }>('/api/properties', {
+          method: 'PATCH',
+          body: JSON.stringify({ id, name }),
+        })
+        setProperties((prev) =>
+          prev.map((item) =>
+            item.id === id ? { ...item, name: property.name } : item,
+          ),
+        )
+      }),
+    [runMutation],
+  )
+
+  const deleteProperty = useCallback(
+    (id: string) =>
+      runMutation(async () => {
+        await apiRequest<{ ok: boolean }>(
+          `/api/properties?id=${encodeURIComponent(id)}`,
+          { method: 'DELETE' },
+        )
+        setProperties((prev) => prev.filter((item) => item.id !== id))
+      }),
+    [runMutation],
+  )
+
+  const addPropertyItem = useCallback(
+    (propertyId: string, input: PropertyItemInput) =>
+      runMutation(async () => {
+        const { item } = await apiRequest<{ item: PropertyItem }>(
+          '/api/property-items',
+          {
+            method: 'POST',
+            body: JSON.stringify({ propertyId, ...input }),
+          },
+        )
+        setProperties((prev) =>
+          prev.map((prop) =>
+            prop.id === propertyId
+              ? { ...prop, items: [...prop.items, item] }
+              : prop,
+          ),
+        )
+      }),
+    [runMutation],
+  )
+
+  const updatePropertyItem = useCallback(
+    (id: string, input: PropertyItemInput) =>
+      runMutation(async () => {
+        const { item } = await apiRequest<{ item: PropertyItem }>(
+          '/api/property-items',
+          {
+            method: 'PATCH',
+            body: JSON.stringify({ id, ...input }),
+          },
+        )
+        setProperties((prev) =>
+          prev.map((prop) =>
+            prop.id === item.propertyId
+              ? {
+                  ...prop,
+                  items: prop.items.map((existing) =>
+                    existing.id === id ? item : existing,
+                  ),
+                }
+              : prop,
+          ),
+        )
+      }),
+    [runMutation],
+  )
+
+  const deletePropertyItem = useCallback(
+    (propertyId: string, id: string) =>
+      runMutation(async () => {
+        await apiRequest<{ ok: boolean }>(
+          `/api/property-items?id=${encodeURIComponent(id)}`,
+          { method: 'DELETE' },
+        )
+        setProperties((prev) =>
+          prev.map((prop) =>
+            prop.id === propertyId
+              ? {
+                  ...prop,
+                  items: prop.items.filter((item) => item.id !== id),
+                }
+              : prop,
+          ),
+        )
+      }),
+    [runMutation],
+  )
+
   const value: AgendaContextValue = {
     activeTasks,
     completedTasks,
     announcements: sortedAnnouncements,
+    properties,
     loading,
     syncing,
     error,
@@ -286,6 +408,12 @@ export function AgendaProvider({ children }: { children: ReactNode }) {
     addAnnouncement,
     updateAnnouncement,
     deleteAnnouncement,
+    addProperty,
+    updateProperty,
+    deleteProperty,
+    addPropertyItem,
+    updatePropertyItem,
+    deletePropertyItem,
   }
 
   return (

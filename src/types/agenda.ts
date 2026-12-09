@@ -38,6 +38,29 @@ export type AnnouncementInput = {
   date: string
 }
 
+export interface PropertyItem {
+  id: string
+  propertyId: string
+  name: string
+  url: string
+  createdAt: string
+}
+
+export interface Property {
+  id: string
+  name: string
+  createdAt: string
+  items: PropertyItem[]
+}
+
+export type PropertyItemInput = {
+  name: string
+  url: string
+}
+
+export const RESOURCES_FOLDER_URL =
+  'https://drive.google.com/drive/u/0/folders/1eMk_59K11RH1JRqVBW2yR7wNrjjInRO9'
+
 export const AUTHORS: Author[] = ['Luis', 'Loly']
 
 export const URGENCY_OPTIONS: {

@@ -24,6 +24,21 @@ export interface AnnouncementRecord {
   createdAt: string
 }
 
+export interface PropertyItemRecord {
+  id: string
+  propertyId: string
+  name: string
+  url: string
+  createdAt: string
+}
+
+export interface PropertyRecord {
+  id: string
+  name: string
+  createdAt: string
+  items: PropertyItemRecord[]
+}
+
 let schemaPromise: Promise<void> | null = null
 
 export function getSql() {
@@ -66,6 +81,22 @@ export async function ensureSchema(): Promise<void> {
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
       `
+      await sql`
+        CREATE TABLE IF NOT EXISTS properties (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `
+      await sql`
+        CREATE TABLE IF NOT EXISTS property_items (
+          id TEXT PRIMARY KEY,
+          property_id TEXT NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          url TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `
     })().catch((error) => {
       schemaPromise = null
       throw error
@@ -84,6 +115,26 @@ export function isValidUrgency(value: unknown): value is Urgency {
 
 export function isValidIsoDate(value: unknown): value is string {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+}
+
+export function normalizeHttpUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  const candidate = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : trimmed.includes('.') && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+      ? `https://${trimmed}`
+      : trimmed
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null
+    }
+    return parsed.toString()
+  } catch {
+    return null
+  }
 }
 
 export function jsonResponse(data: unknown, status = 200): Response {
@@ -125,6 +176,18 @@ export function mapAnnouncementRow(
     description: String(row.description ?? ''),
     createdBy: row.created_by as Author,
     date: String(row.date),
+    createdAt: new Date(String(row.created_at)).toISOString(),
+  }
+}
+
+export function mapPropertyItemRow(
+  row: Record<string, unknown>,
+): PropertyItemRecord {
+  return {
+    id: String(row.id),
+    propertyId: String(row.property_id),
+    name: String(row.name),
+    url: String(row.url),
     createdAt: new Date(String(row.created_at)).toISOString(),
   }
 }

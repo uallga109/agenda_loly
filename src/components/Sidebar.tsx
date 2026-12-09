@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import {
+  Building2,
   CalendarCheck2,
+  ExternalLink,
+  FolderOpen,
   History,
   LayoutDashboard,
   Megaphone,
@@ -10,9 +13,10 @@ import {
   X,
 } from 'lucide-react'
 import { useAgenda } from '../context/useAgenda'
+import { RESOURCES_FOLDER_URL } from '../types/agenda'
 
 export function Sidebar() {
-  const { activeTasks, completedTasks, announcements } = useAgenda()
+  const { activeTasks, completedTasks, announcements, properties } = useAgenda()
   const [mobileOpen, setMobileOpen] = useState(false)
 
   const navItems = [
@@ -33,6 +37,12 @@ export function Sidebar() {
       label: 'Anuncios',
       icon: Megaphone,
       count: announcements.length,
+    },
+    {
+      to: '/propiedades',
+      label: 'Propiedades',
+      icon: Building2,
+      count: properties.length,
     },
     {
       to: '/historial',
@@ -109,6 +119,20 @@ export function Sidebar() {
               </NavLink>
             )
           })}
+
+          <a
+            href={RESOURCES_FOLDER_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setMobileOpen(false)}
+            className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+          >
+            <span className="flex items-center gap-3">
+              <FolderOpen className="h-4 w-4 shrink-0" />
+              <span>Recursos</span>
+            </span>
+            <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
+          </a>
         </nav>
       </div>
 
